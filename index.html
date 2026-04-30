@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SVD Image Compression</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+</head>
+<body>
+
+  <!-- ── HEADER ── -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">Σ</span>
+        <div class="logo-text">
+          <span class="logo-title">SVD Compress</span>
+          <span class="logo-sub">Singular Value Decomposition</span>
+        </div>
+      </div>
+      <nav class="header-badge">
+        <span class="badge">NumPy · Flask · Linear Algebra</span>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ── HERO ── -->
+  <section class="hero">
+    <div class="hero-grid-bg"></div>
+    <div class="hero-content">
+      <p class="hero-eyebrow">University Assignment · Image Processing</p>
+      <h1 class="hero-title">
+        Compress images<br/>
+        <em>with mathematics</em>
+      </h1>
+      <p class="hero-desc">
+        Upload any photo. SVD decomposes each colour channel into U·Σ·Vᵀ,
+        then reconstructs it using only the top <em>k</em> singular values —
+        trading fine detail for dramatic size savings.
+      </p>
+    </div>
+  </section>
+
+  <!-- ── MAIN APP ── -->
+  <main class="app-container">
+
+    <!-- Upload Zone -->
+    <section class="card upload-card" id="uploadCard">
+      <div class="card-label">STEP 01</div>
+      <h2 class="card-title">Choose an image</h2>
+
+      <div class="drop-zone" id="dropZone">
+        <div class="drop-icon">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <p class="drop-main">Drop an image here</p>
+        <p class="drop-sub">or <label for="fileInput" class="file-link">browse files</label></p>
+        <p class="drop-hint">PNG · JPG · WEBP · up to 16 MB</p>
+        <input type="file" id="fileInput" accept="image/*" hidden/>
+      </div>
+
+      <div class="upload-preview hidden" id="uploadPreview">
+        <img id="previewThumb" alt="preview"/>
+        <div class="preview-info">
+          <p id="previewName" class="preview-name"></p>
+          <p id="previewDims" class="preview-dims"></p>
+        </div>
+        <button class="btn-ghost" id="changeImg">Change</button>
+      </div>
+
+      <button class="btn-primary" id="uploadBtn" disabled>
+        <span>Analyse Image</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
+        </svg>
+      </button>
+    </section>
+
+    <!-- Compression Controls -->
+    <section class="card controls-card hidden" id="controlsCard">
+      <div class="card-label">STEP 02</div>
+      <h2 class="card-title">Set compression level</h2>
+
+      <div class="slider-block">
+        <div class="slider-meta">
+          <span class="slider-label">k value (singular values retained)</span>
+          <span class="slider-value" id="kDisplay">—</span>
+        </div>
+        <div class="slider-track-wrap">
+          <input type="range" id="kSlider" class="slider" min="1" max="100" value="20"/>
+          <div class="slider-fill" id="sliderFill"></div>
+        </div>
+        <div class="slider-bounds">
+          <span>k = 1 <em>(max compression)</em></span>
+          <span id="kMax">k = ? <em>(lossless)</em></span>
+        </div>
+      </div>
+
+      <div class="quality-chips">
+        <button class="chip" data-pct="5">Ultra</button>
+        <button class="chip" data-pct="15">High</button>
+        <button class="chip" data-pct="30">Medium</button>
+        <button class="chip" data-pct="60">Low</button>
+        <button class="chip" data-pct="100">None</button>
+      </div>
+
+      <button class="btn-primary" id="compressBtn">
+        <span>Apply SVD Compression</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+        </svg>
+      </button>
+    </section>
+
+    <!-- Loading -->
+    <div class="loading-bar hidden" id="loadingBar">
+      <div class="loading-inner"></div>
+    </div>
+    <p class="loading-text hidden" id="loadingText">Computing SVD decomposition…</p>
+
+    <!-- Results -->
+    <section class="results-section hidden" id="resultsSection">
+
+      <!-- Metrics row -->
+      <div class="metrics-row">
+        <div class="metric-card">
+          <p class="metric-label">Original Size</p>
+          <p class="metric-value" id="metOriginal">—</p>
+          <p class="metric-sub">JPEG estimate</p>
+        </div>
+        <div class="metric-card accent">
+          <p class="metric-label">SVD Factors Size</p>
+          <p class="metric-value" id="metCompressed">—</p>
+          <p class="metric-sub">U + Σ + Vᵀ (float32)</p>
+        </div>
+        <div class="metric-card">
+          <p class="metric-label">Compression Ratio</p>
+          <p class="metric-value" id="metRatio">—</p>
+          <p class="metric-sub">original ÷ compressed</p>
+        </div>
+        <div class="metric-card">
+          <p class="metric-label">Info Retained</p>
+          <p class="metric-value" id="metQuality">—</p>
+          <p class="metric-sub">k / max_k × 100%</p>
+        </div>
+      </div>
+
+      <!-- Side-by-side images -->
+      <div class="image-compare">
+        <div class="compare-pane">
+          <div class="pane-label">
+            <span class="pane-badge original-badge">ORIGINAL</span>
+          </div>
+          <div class="image-frame">
+            <img id="originalImg" alt="Original"/>
+          </div>
+        </div>
+        <div class="compare-divider">
+          <div class="divider-line"></div>
+          <div class="divider-icon">↔</div>
+          <div class="divider-line"></div>
+        </div>
+        <div class="compare-pane">
+          <div class="pane-label">
+            <span class="pane-badge compressed-badge">COMPRESSED · k = <span id="kLabel">?</span></span>
+          </div>
+          <div class="image-frame">
+            <img id="compressedImg" alt="Compressed"/>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn-outline" id="downloadBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        Download Compressed Image
+      </button>
+    </section>
+
+    <!-- SVD Explainer -->
+    <section class="card explainer-card">
+      <div class="card-label">HOW IT WORKS</div>
+      <h2 class="card-title">The Mathematics</h2>
+      <div class="explainer-grid">
+        <div class="explainer-step">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <h3>Decompose</h3>
+            <p>Each RGB channel (an m×n matrix) is factored into three matrices via SVD:</p>
+            <div class="math-block">A = U · Σ · Vᵀ</div>
+            <p>U is m×m, Σ is m×n diagonal, Vᵀ is n×n. The diagonal of Σ holds singular values in descending order.</p>
+          </div>
+        </div>
+        <div class="explainer-step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <h3>Truncate</h3>
+            <p>Keep only the top <em>k</em> singular values and their corresponding vectors:</p>
+            <div class="math-block">Aₖ = U[:, :k] · diag(Σ[:k]) · Vᵀ[:k, :]</div>
+            <p>Larger singular values capture more energy (visual information). Small ones contribute noise.</p>
+          </div>
+        </div>
+        <div class="explainer-step">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <h3>Reconstruct</h3>
+            <p>Stack the three compressed channels back into an RGB image and clip to [0, 255].</p>
+            <div class="math-block">Storage: k(m + 1 + n) floats/channel</div>
+            <p>Versus the original m·n pixels — the savings grow the smaller k is.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <p>Built with NumPy · Flask · Linear Algebra &nbsp;|&nbsp; SVD Image Compression — University Project</p>
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
